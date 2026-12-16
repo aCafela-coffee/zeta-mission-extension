@@ -1,0 +1,8 @@
+.env
+.env.*
+!.env.example
+
+.playwright/
+.browser-profile/
+test-results/
+playwright-report/
