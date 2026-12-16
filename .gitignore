@@ -1,8 +1,15 @@
 .env
 .env.*
 !.env.example
-
+node_modules/
+.wxt/
+.output/
+dist/
+coverage/
 .playwright/
 .browser-profile/
-test-results/
 playwright-report/
+test-results/
+blob-report/
+*.log
+.DS_Store
