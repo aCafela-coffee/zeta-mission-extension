@@ -1,0 +1,129 @@
+/*
+ * Zeta Secret Mission 디자인 토큰
+ * Shadow DOM 내부에서는 호스트 <html>의 font-size 영향을 피하기 위해 rem 대신 px 단위만 사용한다.
+ */
+:host {
+  all: initial;
+  color-scheme: dark;
+  --zsm-font: "Pretendard Variable", "Pretendard JP Variable", "Pretendard", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+
+  /* Zeta 다크 테마 실측 표면 토큰 */
+  --zsm-bg-canvas: #151516;
+  --zsm-bg-surface: #212122;
+  --zsm-bg-surface-elevated: #2a2a2e;
+  --zsm-bg-secondary: #2d2d2d;
+  --zsm-bg-glass: rgba(22, 22, 26, 0.96);
+  --zsm-bg-glass-strong: rgba(22, 22, 26, 0.98);
+  --zsm-bg-backdrop: rgba(8, 8, 12, 0.68);
+  --zsm-bg-hover: rgba(255, 255, 255, 0.08);
+  --zsm-bg-active: rgba(255, 255, 255, 0.12);
+
+  /* 테두리 */
+  --zsm-border: rgba(255, 255, 255, 0.10);
+  --zsm-border-strong: rgba(255, 255, 255, 0.18);
+  --zsm-border-accent: rgba(103, 40, 255, 0.45);
+
+  /* 텍스트 */
+  --zsm-text: #f5f5f7;
+  --zsm-text-secondary: #c4c4ce;
+  --zsm-text-muted: #9494a3;
+  --zsm-text-on-accent: #ffffff;
+
+  /* 브랜드 & 상태 색상 */
+  --zsm-accent: #6728ff;
+  --zsm-accent-hover: #7c47ff;
+  --zsm-accent-soft: rgba(103, 40, 255, 0.18);
+  --zsm-accent-text: #c4a7ff;
+  --zsm-focus-ring: #9b6bff;
+
+  --zsm-success: #22c55e;
+  --zsm-success-soft: rgba(34, 197, 94, 0.16);
+  --zsm-success-border: rgba(34, 197, 94, 0.42);
+  --zsm-success-text: #86efac;
+
+  --zsm-warning: #f59e0b;
+  --zsm-warning-soft: rgba(245, 158, 11, 0.16);
+  --zsm-warning-border: rgba(245, 158, 11, 0.40);
+  --zsm-warning-text: #fcd34d;
+
+  --zsm-error: #f43f5e;
+  --zsm-error-soft: rgba(244, 63, 94, 0.15);
+  --zsm-error-border: rgba(244, 63, 94, 0.42);
+  --zsm-error-text: #fda4af;
+
+  /* 그림자 및 라운드 */
+  --zsm-shadow-sm: 0 4px 16px rgba(0, 0, 0, 0.32);
+  --zsm-shadow-md: 0 10px 30px rgba(0, 0, 0, 0.45);
+  --zsm-shadow-lg: 0 20px 52px rgba(0, 0, 0, 0.58);
+  --zsm-radius-sm: 10px;
+  --zsm-radius-md: 14px;
+  --zsm-radius-lg: 18px;
+  --zsm-radius-pill: 999px;
+
+  /* 모션 */
+  --zsm-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --zsm-duration-fast: 150ms;
+  --zsm-duration-normal: 220ms;
+}
+
+.zsm-overlay-root[data-theme="light"] {
+  color-scheme: light;
+  --zsm-bg-canvas: #ffffff;
+  --zsm-bg-surface: #ffffff;
+  --zsm-bg-surface-elevated: #f6f6f9;
+  --zsm-bg-secondary: #ececf2;
+  --zsm-bg-glass: rgba(255, 255, 255, 0.97);
+  --zsm-bg-glass-strong: rgba(255, 255, 255, 0.99);
+  --zsm-bg-backdrop: rgba(15, 15, 24, 0.42);
+  --zsm-bg-hover: rgba(24, 24, 27, 0.06);
+  --zsm-bg-active: rgba(24, 24, 27, 0.10);
+
+  --zsm-border: rgba(24, 24, 27, 0.12);
+  --zsm-border-strong: rgba(24, 24, 27, 0.20);
+  --zsm-border-accent: rgba(103, 40, 255, 0.36);
+
+  /* WCAG AA 대비(>= 4.5:1) 보장 */
+  --zsm-text: #18181b;
+  --zsm-text-secondary: #3f3f46;
+  --zsm-text-muted: #52525b;
+  --zsm-text-on-accent: #ffffff;
+
+  --zsm-accent: #6728ff;
+  --zsm-accent-hover: #561be0;
+  --zsm-accent-soft: rgba(103, 40, 255, 0.10);
+  --zsm-accent-text: #4c17cc;
+  --zsm-focus-ring: #6728ff;
+
+  --zsm-success: #16a34a;
+  --zsm-success-soft: rgba(22, 163, 74, 0.11);
+  --zsm-success-border: rgba(22, 163, 74, 0.36);
+  --zsm-success-text: #166534;
+
+  --zsm-warning: #d97706;
+  --zsm-warning-soft: rgba(217, 119, 6, 0.11);
+  --zsm-warning-border: rgba(217, 119, 6, 0.36);
+  --zsm-warning-text: #92400e;
+
+  --zsm-error: #e11d48;
+  --zsm-error-soft: rgba(225, 29, 72, 0.10);
+  --zsm-error-border: rgba(225, 29, 72, 0.34);
+  --zsm-error-text: #9f1239;
+
+  --zsm-shadow-sm: 0 4px 16px rgba(15, 15, 24, 0.08);
+  --zsm-shadow-md: 0 10px 28px rgba(15, 15, 24, 0.12);
+  --zsm-shadow-lg: 0 20px 48px rgba(15, 15, 24, 0.18);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :host,
+  .zsm-overlay-root {
+    --zsm-duration-fast: 0ms;
+    --zsm-duration-normal: 0ms;
+  }
+}

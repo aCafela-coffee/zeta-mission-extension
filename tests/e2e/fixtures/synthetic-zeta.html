@@ -1,0 +1,854 @@
+<!doctype html>
+<html lang="ko" class="dark" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>도윤 - zeta</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --zeta-bg: #151516;
+        --zeta-surface: #1e1e21;
+        --zeta-bubble-char: #26262a;
+        --zeta-bubble-user: #6728ff;
+        --zeta-border: rgba(255, 255, 255, 0.08);
+        --zeta-text: #f4f4f6;
+        --zeta-text-muted: #9b9ba6;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        height: 100%;
+        background-color: #151516;
+        color: var(--zeta-text);
+        font-family:
+          'Pretendard Variable',
+          Pretendard,
+          -apple-system,
+          BlinkMacSystemFont,
+          system-ui,
+          Roboto,
+          'Apple SD Gothic Neo',
+          'Noto Sans KR',
+          sans-serif;
+        font-size: 15px;
+        line-height: 1.5;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      body {
+        display: flex;
+        justify-content: center;
+        overflow: hidden;
+      }
+
+      main[data-testid='chat-container'] {
+        width: 100%;
+        max-width: 768px;
+        height: 100vh;
+        display: flex;
+        flex-direction: column;
+        background-color: #151516;
+        border-left: 1px solid rgba(255, 255, 255, 0.04);
+        border-right: 1px solid rgba(255, 255, 255, 0.04);
+        position: relative;
+      }
+
+      @media (max-width: 768px) {
+        main[data-testid='chat-container'] {
+          max-width: 100%;
+          border-left: none;
+          border-right: none;
+        }
+      }
+
+      header[data-testid='scene-header'] {
+        height: 52px;
+        min-height: 52px;
+        flex-shrink: 0;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 16px;
+        background-color: rgba(21, 21, 22, 0.94);
+        border-bottom: 1px solid var(--zeta-border);
+        position: sticky;
+        top: 0;
+        z-index: 10;
+      }
+
+      .header-left {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-width: 0;
+      }
+
+      .header-back-btn {
+        appearance: none;
+        border: none;
+        background: transparent;
+        color: var(--zeta-text-muted);
+        font-size: 18px;
+        width: 32px;
+        height: 32px;
+        border-radius: 8px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+      }
+
+      button[data-testid='chat-header-profile'] {
+        appearance: none;
+        border: none;
+        background: transparent;
+        color: var(--zeta-text);
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        padding: 4px 8px;
+        border-radius: 10px;
+        cursor: pointer;
+        font: inherit;
+      }
+
+      button[data-testid='chat-header-profile']:hover {
+        background: rgba(255, 255, 255, 0.06);
+      }
+
+      .header-avatar {
+        width: 30px;
+        height: 30px;
+        border-radius: 999px;
+        object-fit: cover;
+        background: #2c2c32;
+        flex-shrink: 0;
+      }
+
+      .title16 {
+        font-size: 16px;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+        color: var(--zeta-text);
+      }
+
+      .header-meta {
+        font-size: 12px;
+        color: var(--zeta-text-muted);
+      }
+
+      /* 가상 스크롤 메시지 영역 */
+      [data-testid='virtuoso-scroller'] {
+        flex: 1;
+        overflow-y: auto;
+        padding: 72px 16px 24px;
+        display: flex;
+        flex-direction: column;
+      }
+
+      [data-testid='virtuoso-item-list'] {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        min-height: 100%;
+      }
+
+      /* 인트로 캐러셀 (캐릭터 공개 설정) */
+      [data-key='intro-carousel'] {
+        margin: 8px auto 12px;
+        padding: 16px 18px;
+        width: 100%;
+        max-width: 560px;
+        border-radius: 16px;
+        background: rgba(30, 30, 34, 0.9);
+        border: 1px solid var(--zeta-border);
+        text-align: center;
+      }
+
+      .intro-badge {
+        display: inline-block;
+        font-size: 11px;
+        font-weight: 600;
+        color: #c4b5fd;
+        background: rgba(103, 40, 255, 0.16);
+        padding: 2px 8px;
+        border-radius: 999px;
+        margin-bottom: 8px;
+      }
+
+      .intro-text {
+        margin: 0;
+        font-size: 13px;
+        color: #c6c6d0;
+        line-height: 1.55;
+      }
+
+      /* 메시지 아이템 */
+      .msg-item {
+        display: flex;
+        flex-direction: column;
+        width: 100%;
+      }
+
+      .msg-row-char {
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+        max-width: 82%;
+      }
+
+      .msg-row-user {
+        display: flex;
+        justify-content: flex-end;
+        width: 100%;
+      }
+
+      .char-avatar {
+        width: 34px;
+        height: 34px;
+        border-radius: 999px;
+        object-fit: cover;
+        background: #2c2c32;
+        flex-shrink: 0;
+        margin-top: 2px;
+      }
+
+      .char-body {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        min-width: 0;
+      }
+
+      .caption1 {
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--zeta-text-muted);
+      }
+
+      .self-start.bg-gray-sub1 {
+        align-self: flex-start;
+        background-color: var(--zeta-bubble-char);
+        color: var(--zeta-text);
+        border-radius: 4px 16px 16px 16px;
+        padding: 11px 14px;
+        border: 1px solid rgba(255, 255, 255, 0.05);
+      }
+
+      .self-end.bg-primary-400 {
+        align-self: flex-end;
+        background-color: var(--zeta-bubble-user);
+        color: #ffffff;
+        border-radius: 16px 4px 16px 16px;
+        padding: 11px 14px;
+        max-width: 80%;
+      }
+
+      .chat.whitespace-pre-wrap {
+        white-space: pre-wrap;
+        word-break: break-word;
+        font-size: 14px;
+        line-height: 1.55;
+      }
+
+      .msg-meta-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-top: 2px;
+      }
+
+      .variant-badge {
+        font-size: 11px;
+        color: var(--zeta-text-muted);
+        background: rgba(255, 255, 255, 0.06);
+        border-radius: 6px;
+        padding: 1px 6px;
+      }
+
+      .animate-pulse {
+        display: inline-block;
+        font-size: 11px;
+        color: #a78bfa;
+      }
+
+      /* 하단 고정 입력 도크 */
+      footer[data-testid='chat-bottom-dock'] {
+        flex-shrink: 0;
+        position: sticky;
+        bottom: 0;
+        background-color: #151516;
+        border-top: 1px solid var(--zeta-border);
+        padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+        z-index: 10;
+      }
+
+      [data-testid='composer-input-box'] {
+        display: flex;
+        align-items: flex-end;
+        gap: 8px;
+        background-color: var(--zeta-surface);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: 16px;
+        padding: 8px 10px 8px 14px;
+      }
+
+      textarea[placeholder='내용 입력하기'] {
+        flex: 1;
+        resize: none;
+        border: none;
+        outline: none;
+        background: transparent;
+        color: var(--zeta-text);
+        font: inherit;
+        font-size: 14px;
+        line-height: 1.45;
+        min-height: 24px;
+        max-height: 120px;
+        padding: 4px 0;
+      }
+
+      textarea[placeholder='내용 입력하기']::placeholder {
+        color: #7c7c88;
+      }
+
+      .composer-btn {
+        appearance: none;
+        border: none;
+        border-radius: 10px;
+        padding: 8px 14px;
+        font: inherit;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+        flex-shrink: 0;
+      }
+
+      button[data-testid='chat-send-button'] {
+        background-color: #6728ff;
+        color: #ffffff;
+      }
+
+      button[data-testid='chat-send-button']:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+
+      button[data-testid='chat-stop-button'] {
+        background-color: #3f3f46;
+        color: #f4f4f6;
+      }
+
+      button[hidden] {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <main data-testid="chat-container">
+      <header data-testid="scene-header">
+        <div class="header-left">
+          <button type="button" class="header-back-btn" aria-label="뒤로 가기">←</button>
+          <button type="button" data-testid="chat-header-profile">
+            <img
+              id="header-avatar"
+              class="header-avatar"
+              alt="도윤"
+              src=""
+              style="display: none"
+            />
+            <span class="title16" id="header-char-name">도윤</span>
+          </button>
+        </div>
+        <span class="header-meta" id="header-room-badge">zeta</span>
+      </header>
+
+      <div data-testid="virtuoso-scroller" id="chat-scroller">
+        <div data-testid="virtuoso-item-list" id="message-list">
+          <div data-key="intro-carousel" id="intro-carousel">
+            <span class="intro-badge">캐릭터 설정</span>
+            <p class="intro-text" id="intro-profile-text">
+              무뚝뚝하지만 속정이 깊은 대학 선배 도윤. 도서관과 조용한 카페를 좋아하며, 좀처럼 먼저 약속을 잡지 않는다.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <footer data-testid="chat-bottom-dock">
+        <div data-testid="composer-input-box">
+          <textarea
+            id="chat-textarea"
+            rows="1"
+            placeholder="내용 입력하기"
+            aria-label="메시지 입력"
+          ></textarea>
+          <button
+            type="button"
+            id="chat-stop-button"
+            class="composer-btn"
+            data-testid="chat-stop-button"
+            hidden
+          >
+            중단
+          </button>
+          <button
+            type="button"
+            id="chat-send-button"
+            class="composer-btn"
+            data-testid="chat-send-button"
+          >
+            전송
+          </button>
+        </div>
+      </footer>
+    </main>
+
+    <script>
+      (function () {
+        const DEFAULT_AVATAR_SVG =
+          'data:image/svg+xml;utf8,' +
+          encodeURIComponent(
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">' +
+              '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">' +
+              '<stop offset="0%" stop-color="#6728ff"/><stop offset="100%" stop-color="#2563eb"/>' +
+              '</linearGradient></defs>' +
+              '<rect width="64" height="64" rx="32" fill="url(#g)"/>' +
+              '<text x="32" y="40" text-anchor="middle" fill="#ffffff" font-family="sans-serif" font-size="26" font-weight="700">도</text>' +
+              '</svg>'
+          );
+
+        const state = {
+          characterName: '도윤',
+          avatarUrl: DEFAULT_AVATAR_SVG,
+          introText:
+            '무뚝뚝하지만 속정이 깊은 대학 선배 도윤. 도서관과 조용한 카페를 좋아하며, 좀처럼 먼저 약속을 잡지 않는다.',
+          nextIndex: 0,
+          userSeq: 1,
+          spacerTopPx: 0,
+          noopToggle: false,
+        };
+
+        const scroller = document.getElementById('chat-scroller');
+        const list = document.getElementById('message-list');
+        const introTextEl = document.getElementById('intro-profile-text');
+        const headerNameEl = document.getElementById('header-char-name');
+        const headerAvatarEl = document.getElementById('header-avatar');
+        const textarea = document.getElementById('chat-textarea');
+        const sendBtn = document.getElementById('chat-send-button');
+        const stopBtn = document.getElementById('chat-stop-button');
+
+        function normalizeKey(id) {
+          return id.startsWith('message-') ? id : 'message-' + id;
+        }
+
+        function scrollToBottom() {
+          scroller.scrollTop = scroller.scrollHeight;
+        }
+
+        function syncHeader() {
+          headerNameEl.textContent = state.characterName;
+          document.title = state.characterName + ' - zeta';
+          if (state.avatarUrl) {
+            headerAvatarEl.src = state.avatarUrl;
+            headerAvatarEl.alt = state.characterName;
+            headerAvatarEl.style.display = 'inline-block';
+          } else {
+            headerAvatarEl.removeAttribute('src');
+            headerAvatarEl.style.display = 'none';
+          }
+          introTextEl.textContent = state.introText;
+        }
+
+        function createCharacterNode({ id, index, text, streaming, variantLabel }) {
+          const key = normalizeKey(id);
+          const item = document.createElement('div');
+          item.className = 'msg-item';
+          item.setAttribute('data-key', key);
+          item.setAttribute('data-index', String(index));
+          item.setAttribute('data-role', 'character');
+          if (streaming) {
+            item.setAttribute('data-streaming', 'true');
+          }
+
+          const row = document.createElement('div');
+          row.className = 'msg-row-char';
+
+          if (state.avatarUrl) {
+            const avatar = document.createElement('img');
+            avatar.className = 'char-avatar';
+            avatar.setAttribute('data-testid', 'character-avatar');
+            avatar.alt = state.characterName;
+            avatar.src = state.avatarUrl;
+            row.appendChild(avatar);
+          }
+
+          const body = document.createElement('div');
+          body.className = 'char-body';
+
+          const speaker = document.createElement('span');
+          speaker.className = 'caption1';
+          speaker.textContent = state.characterName;
+          body.appendChild(speaker);
+
+          const bubble = document.createElement('div');
+          bubble.className = 'self-start bg-gray-sub1';
+
+          const textEl = document.createElement('div');
+          textEl.className = 'chat whitespace-pre-wrap';
+          textEl.textContent = text;
+          bubble.appendChild(textEl);
+          body.appendChild(bubble);
+
+          const metaRow = document.createElement('div');
+          metaRow.className = 'msg-meta-row';
+
+          if (streaming) {
+            const loader = document.createElement('span');
+            loader.setAttribute('data-testid', 'streaming-indicator');
+            loader.className = 'animate-pulse';
+            loader.textContent = '답변 작성 중…';
+            metaRow.appendChild(loader);
+          }
+
+          if (variantLabel) {
+            const variant = document.createElement('span');
+            variant.className = 'variant-badge';
+            variant.setAttribute('data-testid', 'message-variant');
+            variant.setAttribute('data-variant', variantLabel);
+            variant.textContent = variantLabel;
+            metaRow.appendChild(variant);
+          }
+
+          if (metaRow.childNodes.length > 0) {
+            body.appendChild(metaRow);
+          }
+
+          row.appendChild(body);
+          item.appendChild(row);
+          return item;
+        }
+
+        function createUserNode({ id, index, text }) {
+          const key = normalizeKey(id);
+          const item = document.createElement('div');
+          item.className = 'msg-item';
+          item.setAttribute('data-key', key);
+          item.setAttribute('data-index', String(index));
+          item.setAttribute('data-role', 'user');
+
+          const row = document.createElement('div');
+          row.className = 'msg-row-user';
+
+          const bubble = document.createElement('div');
+          bubble.className = 'self-end bg-primary-400';
+
+          const textEl = document.createElement('div');
+          textEl.className = 'chat whitespace-pre-wrap';
+          textEl.textContent = text;
+          bubble.appendChild(textEl);
+
+          row.appendChild(bubble);
+          item.appendChild(row);
+          return item;
+        }
+
+        function findMessageEl(id) {
+          const key = normalizeKey(id);
+          return (
+            list.querySelector('[data-key="' + CSS.escape(key) + '"]') ||
+            list.querySelector('[data-key="' + CSS.escape(id) + '"]')
+          );
+        }
+
+        function setStreamingControls(active) {
+          stopBtn.hidden = !active;
+          sendBtn.disabled = active;
+        }
+
+        function clearMessagesOnly() {
+          const nodes = Array.from(list.querySelectorAll('[data-key^="message-"]'));
+          for (const node of nodes) {
+            node.remove();
+          }
+          state.nextIndex = 0;
+          state.spacerTopPx = 0;
+          list.style.paddingTop = '';
+          list.removeAttribute('data-virtual-spacer');
+          setStreamingControls(false);
+        }
+
+        function appendCharacterMessage(id, text, variantLabel) {
+          const node = createCharacterNode({
+            id,
+            index: state.nextIndex++,
+            text,
+            streaming: false,
+            variantLabel,
+          });
+          list.appendChild(node);
+          scrollToBottom();
+          return node;
+        }
+
+        function addUserMessage(id, text) {
+          const resolvedId = id || 'user-' + state.userSeq++;
+          const node = createUserNode({
+            id: resolvedId,
+            index: state.nextIndex++,
+            text,
+          });
+          list.appendChild(node);
+          scrollToBottom();
+          return resolvedId;
+        }
+
+        function setCharacter(name, avatarUrl, introText) {
+          if (typeof name === 'string' && name.trim()) {
+            state.characterName = name.trim();
+          }
+          if (avatarUrl !== undefined) {
+            state.avatarUrl = avatarUrl;
+          }
+          if (typeof introText === 'string') {
+            state.introText = introText;
+          }
+          syncHeader();
+
+          // 기존 캐릭터 말풍선의 이름과 아바타도 함께 갱신한다.
+          const charItems = list.querySelectorAll('[data-role="character"]');
+          for (const item of charItems) {
+            const caption = item.querySelector('.caption1');
+            if (caption) caption.textContent = state.characterName;
+            const img = item.querySelector('img[data-testid="character-avatar"]');
+            if (img && state.avatarUrl) {
+              img.src = state.avatarUrl;
+              img.alt = state.characterName;
+            }
+          }
+        }
+
+        function startCharacterStream(id, initialText) {
+          const existing = findMessageEl(id);
+          if (existing) {
+            existing.setAttribute('data-streaming', 'true');
+            const textEl = existing.querySelector('.chat.whitespace-pre-wrap');
+            if (textEl) textEl.textContent = initialText || '';
+            setStreamingControls(true);
+            scrollToBottom();
+            return;
+          }
+
+          const node = createCharacterNode({
+            id,
+            index: state.nextIndex++,
+            text: initialText || '',
+            streaming: true,
+          });
+          list.appendChild(node);
+          setStreamingControls(true);
+          scrollToBottom();
+        }
+
+        function updateCharacterStream(id, text) {
+          const el = findMessageEl(id);
+          if (!el) {
+            startCharacterStream(id, text);
+            return;
+          }
+          el.setAttribute('data-streaming', 'true');
+          const textEl = el.querySelector('.chat.whitespace-pre-wrap');
+          if (textEl) {
+            textEl.textContent = text;
+          }
+          setStreamingControls(true);
+          scrollToBottom();
+        }
+
+        function finishCharacterStream(id, finalText) {
+          const el = findMessageEl(id);
+          if (!el) {
+            appendCharacterMessage(id, finalText);
+            setStreamingControls(false);
+            return;
+          }
+          const textEl = el.querySelector('.chat.whitespace-pre-wrap');
+          if (textEl && typeof finalText === 'string') {
+            textEl.textContent = finalText;
+          }
+          el.removeAttribute('data-streaming');
+          const loader = el.querySelector('[data-testid="streaming-indicator"]');
+          if (loader) loader.remove();
+          setStreamingControls(false);
+          scrollToBottom();
+        }
+
+        function editMessage(id, newText) {
+          const el = findMessageEl(id);
+          if (!el) return false;
+          const textEl = el.querySelector('.chat.whitespace-pre-wrap');
+          if (!textEl) return false;
+          textEl.textContent = newText;
+          return true;
+        }
+
+        function deleteMessage(id) {
+          const el = findMessageEl(id);
+          if (!el) return false;
+          el.remove();
+          return true;
+        }
+
+        function deleteMessagesAndReindex(ids) {
+          let removed = 0;
+          for (const id of ids) {
+            const el = findMessageEl(id);
+            if (el) {
+              el.remove();
+              removed += 1;
+            }
+          }
+          // 실제 제타 Virtuoso처럼 삭제 후 남은 메시지들의 data-index를 1부터 연속 재인덱싱한다.
+          const remaining = list.querySelectorAll('[data-key^="message-"]');
+          let idx = 1;
+          for (const node of remaining) {
+            node.setAttribute('data-index', String(idx));
+            idx += 1;
+          }
+          state.nextIndex = idx;
+          return removed;
+        }
+
+        function regenerateTailMessage(oldId, newId, newText, variantLabel) {
+          const el = findMessageEl(oldId);
+          if (!el) return false;
+
+          const resolvedOldKey = el.getAttribute('data-key');
+          const resolvedNewKey = newId ? normalizeKey(newId) : resolvedOldKey;
+          const preservedIndex = Number.parseInt(el.getAttribute('data-index') || '0', 10);
+
+          if (!newId || resolvedNewKey === resolvedOldKey) {
+            // 동일 DOM 노드의 제자리 변형(in-place variant) 업데이트
+            const textEl = el.querySelector('.chat.whitespace-pre-wrap');
+            if (textEl) textEl.textContent = newText;
+            let metaRow = el.querySelector('.msg-meta-row');
+            const body = el.querySelector('.char-body');
+            if (!metaRow && body) {
+              metaRow = document.createElement('div');
+              metaRow.className = 'msg-meta-row';
+              body.appendChild(metaRow);
+            }
+            if (metaRow && variantLabel) {
+              let variant = metaRow.querySelector('[data-testid="message-variant"]');
+              if (!variant) {
+                variant = document.createElement('span');
+                variant.className = 'variant-badge';
+                variant.setAttribute('data-testid', 'message-variant');
+                metaRow.appendChild(variant);
+              }
+              variant.setAttribute('data-variant', variantLabel);
+              variant.textContent = variantLabel;
+            }
+            return true;
+          }
+
+          // 새 ID로 꼬리 메시지 교체
+          const replacement = createCharacterNode({
+            id: newId,
+            index: preservedIndex,
+            text: newText,
+            streaming: false,
+            variantLabel: variantLabel || '2/2',
+          });
+          el.replaceWith(replacement);
+          scrollToBottom();
+          return true;
+        }
+
+        function simulateVirtualScrollUnmount(id) {
+          const el = findMessageEl(id);
+          if (!el) return false;
+          const rectHeight = Math.max(80, Math.round(el.getBoundingClientRect().height || 80));
+          el.remove();
+          state.spacerTopPx += rectHeight;
+          list.style.paddingTop = state.spacerTopPx + 'px';
+          list.setAttribute('data-virtual-spacer', 'true');
+          scroller.scrollTop = Math.max(12, scroller.scrollTop + 20);
+          scroller.dispatchEvent(new Event('scroll', { bubbles: true }));
+          return true;
+        }
+
+        function navigateRoom(roomId, characterName, initialMessages) {
+          const nextPath = '/ko/rooms/' + encodeURIComponent(roomId);
+          window.history.pushState({ roomId }, '', nextPath);
+          if (characterName) {
+            state.characterName = characterName;
+          }
+          syncHeader();
+          clearMessagesOnly();
+          if (Array.isArray(initialMessages)) {
+            for (const msg of initialMessages) {
+              if (msg.role === 'user') {
+                addUserMessage(msg.id, msg.text);
+              } else {
+                appendCharacterMessage(msg.id, msg.text, msg.variantLabel);
+              }
+            }
+          }
+          window.dispatchEvent(new PopStateEvent('popstate'));
+        }
+
+        function triggerDuplicateMutation() {
+          state.noopToggle = !state.noopToggle;
+          list.classList.toggle('zsm-noop-mutation', state.noopToggle);
+        }
+
+        function handleSendComposer() {
+          const val = textarea.value.trim();
+          if (!val || sendBtn.disabled) return;
+          addUserMessage(null, val);
+          textarea.value = '';
+          textarea.focus();
+        }
+
+        sendBtn.addEventListener('click', handleSendComposer);
+        textarea.addEventListener('keydown', function (event) {
+          if (event.key === 'Enter' && !event.shiftKey) {
+            event.preventDefault();
+            handleSendComposer();
+          }
+        });
+
+        // 초기 기본 대화 1개(캐릭터 첫 인사) 렌더링
+        syncHeader();
+        appendCharacterMessage(
+          'greeting-1',
+          '도서관 자리 겨우 잡았네. 오늘도 과제 때문에 온 거야?'
+        );
+
+        window.__zetaSim = {
+          setCharacter,
+          addUserMessage,
+          addCharacterMessage: appendCharacterMessage,
+          startCharacterStream,
+          updateCharacterStream,
+          finishCharacterStream,
+          editMessage,
+          deleteMessage,
+          deleteMessagesAndReindex,
+          regenerateTailMessage,
+          simulateVirtualScrollUnmount,
+          navigateRoom,
+          triggerDuplicateMutation,
+          clearMessages: clearMessagesOnly,
+        };
+      })();
+    </script>
+  </body>
+</html>

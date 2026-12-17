@@ -1,0 +1,34 @@
+{
+  "name": "zeta-mission",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Chrome extension that suggests conversation missions on Zeta AI without injecting prompts into the chat.",
+  "type": "module",
+  "scripts": {
+    "dev": "wxt",
+    "build": "wxt build",
+    "build:test": "wxt build --mode test",
+    "zip": "wxt zip",
+    "postinstall": "wxt prepare",
+    "typecheck": "tsc --noEmit",
+    "test:unit": "vitest run",
+    "test:e2e": "playwright test",
+    "test:live-api": "node scripts/live-gemini-eval.mjs",
+    "check:leak": "node scripts/check-bundle-leak.mjs"
+  },
+  "dependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.56.0",
+    "@types/chrome": "^0.0.312",
+    "@types/node": "^22.15.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@wxt-dev/module-react": "^1.1.0",
+    "typescript": "^5.8.0",
+    "vitest": "^3.2.0",
+    "wxt": "^0.20.0"
+  }
+}
