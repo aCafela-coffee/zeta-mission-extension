@@ -6,7 +6,7 @@ export const GEMINI_CONFIG = {
   /** 프로덕션 Gemini REST API 기본 URL */
   DEFAULT_API_BASE_URL: 'https://generativelanguage.googleapis.com',
   /** 미션 생성 모델 (SPEC.md 고정) */
-  GENERATION_MODEL: 'gemini-4-hydrogen',
+  GENERATION_MODEL: 'gemini-helium',
   /** 미션 판정 모델 (Decisions API, SPEC.md 고정) */
   DECISION_MODEL: 'gemini-decision-2',
   /** 미션 생성 thinking level (응답 속도와 품질 균형) */

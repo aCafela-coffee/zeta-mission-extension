@@ -1,5 +1,5 @@
 /**
- * 실 Gemini API (gemini-4-hydrogen, gemini-decision-2) 판정·생성 검증 러너.
+ * 실 Gemini API (gemini-helium, gemini-decision-2) 판정·생성 검증 러너.
  * - 호스트의 .env.local을 런타임에만 읽고 키 값은 로그/출력에 절대 노출하지 않는다.
  * - Vite SSR 모듈 로더를 통해 실제 프로덕션 코드(src/background/geminiClient.ts, src/core/evaluator.ts)를
  *   그대로 실행해 프롬프트·스키마·invalid_proxy_narration·임계값 규칙의 실제 정확도를 측정한다.
@@ -358,6 +358,7 @@ const EVAL_CASES = [
   },
 ];
 
+const generationOnly = process.argv.includes('--generation-only');
 const apiKey = loadApiKeyFromEnvLocal();
 const vite = await createServer({
   configFile: false,
@@ -375,6 +376,7 @@ try {
   );
 
   // 0. Live 3-simultaneous-missions parallel per-mission Decisions API check
+  if (!generationOnly) {
   console.log('\n--- 0. 3-Simultaneous-Missions Parallel Per-Mission Check (미션별 병렬 호출) ---');
   const parallelMissions = [
     EMPTY_WEEKEND_MISSION,
@@ -430,6 +432,7 @@ try {
       plainKeysOk;
     console.log(`${expectedOk ? 'PASS' : 'MISS'} [3-missions parallel per-mission calls (미션별 병렬 호출)] (${parallelElapsed}ms) | ${summary}`);
   }
+  }
 
   // 1. Live generation via real generateMissions()
   console.log('\n--- 1. Generation (2 synthetic scenarios) ---');
@@ -471,6 +474,7 @@ try {
   }
 
   // 2. Live 28-case evaluation via real evaluateMission() (includes baseline invalid_proxy_narration)
+  if (!generationOnly) {
   console.log('\n--- 2. Decisions API Evaluation (28 synthetic cases, dev=14 / eval=14) ---');
   const results = [];
   for (const tc of EVAL_CASES) {
@@ -524,6 +528,7 @@ try {
     console.log(
       `\n[${split.toUpperCase()} SUMMARY] ${passed}/${group.length} exact match | FP(오탐)=${falsePositives}, FN(미탐)=${falseNegatives}, Hold(보류)=${uncertainHolds}, Err=${errors} | avg=${avgMs}ms`
     );
+  }
   }
 } finally {
   await vite.close();

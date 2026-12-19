@@ -98,7 +98,7 @@ function makeJsonResponse(body: unknown, status = 200, headers?: Record<string, 
 }
 
 describe('geminiClient.generateMissions', () => {
-  it('calls gemini-4-hydrogen with x-goog-api-key header (no ?key=) and returns 3 valid candidates', async () => {
+  it('calls gemini-helium with x-goog-api-key header (no ?key=) and returns 3 valid candidates', async () => {
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValueOnce(
       makeJsonResponse({
         candidates: [

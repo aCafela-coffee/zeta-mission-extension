@@ -1141,7 +1141,7 @@ test.describe('Zeta Secret Mission — 3개 동시 진행 미션 E2E', () => {
     await expect(optionsPage.getByTestId('options-consent-toggle')).toHaveCount(0);
 
     const optionsBodyText = await optionsPage.locator('body').innerText();
-    expect(optionsBodyText).not.toContain('gemini-4-hydrogen');
+    expect(optionsBodyText).not.toContain('gemini-helium');
     expect(optionsBodyText).not.toContain('gemini-decision-2');
     expect(optionsBodyText).not.toContain('외부 전송 동의');
 

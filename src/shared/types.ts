@@ -97,7 +97,7 @@ export interface ChatObservationSnapshot {
 }
 
 /**
- * Gemini 생성 모델(gemini-4-hydrogen)이 제안하는 미션 후보 1건.
+ * Gemini 생성 모델(gemini-helium)이 제안하는 미션 후보 1건.
  */
 export interface MissionCandidate {
   id: string;

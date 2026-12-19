@@ -422,7 +422,7 @@ async function postGeminiJson<T>(options: {
 }
 
 /**
- * Gemini 생성 모델(gemini-4-hydrogen)을 호출해 비밀 미션 3개를 생성하고 스키마·중복을 검증한다.
+ * Gemini 생성 모델(gemini-helium)을 호출해 비밀 미션 3개를 생성하고 스키마·중복을 검증한다.
  */
 export async function generateMissions(
   params: GenerateMissionsParams,
