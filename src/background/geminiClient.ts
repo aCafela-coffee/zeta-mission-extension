@@ -422,7 +422,7 @@ async function postGeminiJson<T>(options: {
 }
 
 /**
- * Gemini 생성 모델(gemini-helium)을 호출해 비밀 미션 3개를 생성하고 스키마·중복을 검증한다.
+ * Gemini 생성 모델(gemini-helium)의 전체 생성·개별 교체 응답에서 스키마와 중복을 검증한다.
  */
 export async function generateMissions(
   params: GenerateMissionsParams,
@@ -503,7 +503,10 @@ export async function generateMissions(
     };
   }
 
-  const validated = validateMissionCandidates(parsedPayload, count);
+  const validated = validateMissionCandidates(parsedPayload, count, [
+    ...params.completedMissions,
+    ...(params.excludeMissions ?? []),
+  ]);
   if (!validated.ok) {
     return {
       ok: false,

@@ -1,4 +1,5 @@
 import { prepareEvaluationContext } from '../core/evaluationContext';
+import { hasDuplicateDescription } from '../core/evaluator';
 import type { EvaluationTrigger } from '../shared/types';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -111,6 +112,7 @@ export function App({ shadowRoot, currentUrl }: AppProps) {
   const [popoverOpen, setPopoverOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<PopoverTab>('missions');
   const [consentModalOpen, setConsentModalOpen] = useState(false);
+  const consentActionRef = useRef<(() => void) | null>(null);
   const [consentBusy, setConsentBusy] = useState(false);
   const [consentError, setConsentError] = useState<string | null>(null);
   const [regeneratingMissionIds, setRegeneratingMissionIds] = useState<string[]>([]);
@@ -123,7 +125,6 @@ export function App({ shadowRoot, currentUrl }: AppProps) {
 
   // 비동기 콜백이 방 전환·중복 판정·구버전 응답을 안전하게 걸러낼 수 있도록 최신 상태를 ref로 동기화한다.
   const currentRoomIdRef = useRef<string | null>(roomId);
-  const previousRoomIdRef = useRef<string | null>(null);
   const roomStateRef = useRef<RoomMissionState>(roomState);
   const statusRef = useRef<ExtensionStatusSummary>(status);
   const achievementsRef = useRef<AchievementRecord[]>(achievements);
@@ -166,6 +167,22 @@ export function App({ shadowRoot, currentUrl }: AppProps) {
     });
   }, [shadowRoot]);
 
+  // 저장된 오류와 별개로 지금 사용자가 요청한 작업만 동의·키 확인 후 재개한다.
+  const setConsentAction = useCallback((action: (() => void) | null) => {
+    consentActionRef.current = action;
+    setConsentModalOpen(action !== null);
+    setConsentBusy(false);
+    setConsentError(null);
+  }, []);
+
+  const resumeConsentAction = useCallback(() => {
+    const action = consentActionRef.current;
+    setConsentAction(null);
+    setActiveTab('missions');
+    setPopoverOpen(true);
+    action?.();
+  }, [setConsentAction]);
+
   // 디버그 모드가 꺼지면 디버그 탭에서 즉시 미션 탭으로 복귀한다.
   useEffect(() => {
     if (!status.debugMode && activeTab === 'debug') {
@@ -185,19 +202,8 @@ export function App({ shadowRoot, currentUrl }: AppProps) {
       (selectedTab ?? popover).focus({ preventScroll: true });
     });
 
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      event.preventDefault();
-      event.stopPropagation();
-      closePopoverAndRestoreFocus();
-    };
-
-    window.addEventListener('keydown', handleKeyDown, true);
-    return () => {
-      cancelAnimationFrame(frameId);
-      window.removeEventListener('keydown', handleKeyDown, true);
-    };
-  }, [popoverOpen, consentModalOpen, closePopoverAndRestoreFocus]);
+    return () => cancelAnimationFrame(frameId);
+  }, [popoverOpen, consentModalOpen]);
 
   const persistRoomState = useCallback((nextState: RoomMissionState) => {
     if (!nextState.roomId) return;
@@ -755,9 +761,6 @@ export function App({ shadowRoot, currentUrl }: AppProps) {
 
   // 방 진입 및 전환 시 상태 복원, 격리, iframe 핸드셰이크 및 레이아웃 관찰 관리
   useEffect(() => {
-    const isRoomSwitch = previousRoomIdRef.current !== null && previousRoomIdRef.current !== roomId;
-    previousRoomIdRef.current = roomId;
-
     generationSeqRef.current += 1;
     evalEpochRef.current += 1;
     inFlightEvalKeyRef.current = null;
@@ -769,8 +772,7 @@ export function App({ shadowRoot, currentUrl }: AppProps) {
 
     setPopoverOpen(false);
     setActiveTab('missions');
-    setConsentModalOpen(false);
-    setConsentError(null);
+    setConsentAction(null);
     regeneratingMissionIdsRef.current.clear();
     setRegeneratingMissionIds([]);
     setObservedState(EMPTY_OBSERVED_STATE);
@@ -793,11 +795,10 @@ export function App({ shadowRoot, currentUrl }: AppProps) {
     setRoomState(initial);
     setRoomContext(extractHostRoomContext(document, window.location.href));
 
-    // frame.pingpong.ai iframe 관찰자에게 초기 스냅샷(방 전환 시 리셋 포함)을 요청한다.
+    // 해당 방에 연결된 iframe에만 초기 스냅샷을 요청한다.
     void sendRuntimeMessage({
       type: 'REQUEST_FRAME_SNAPSHOT',
       roomId,
-      reset: isRoomSwitch,
     });
 
     const observer = createZetaDomObserver({
@@ -941,7 +942,6 @@ export function App({ shadowRoot, currentUrl }: AppProps) {
       void sendRuntimeMessage({
         type: 'REQUEST_FRAME_SNAPSHOT',
         roomId,
-        reset: false,
       });
     };
 
@@ -1019,6 +1019,7 @@ export function App({ shadowRoot, currentUrl }: AppProps) {
     maybeEvaluateNextTarget,
     persistRoomState,
     refreshHostContext,
+    setConsentAction,
   ]);
 
   // Background 푸시 메시지(pingpong-frame 릴레이 & 설정 변경 알림) 구독
@@ -1132,27 +1133,26 @@ export function App({ shadowRoot, currentUrl }: AppProps) {
   const handleRegenerateMission = useCallback(
     async (targetMissionId: string) => {
       const activeRoomId = currentRoomIdRef.current;
+      const seq = generationSeqRef.current;
       if (!activeRoomId) return;
       if (roomStateRef.current.phase === 'generating') return;
 
       // 동의·API 키 최신 상태를 확인한다.
       const statusRes = await sendRuntimeMessage({ type: 'GET_STATUS' });
+      if (currentRoomIdRef.current !== activeRoomId || generationSeqRef.current !== seq) return;
+      const currentState = roomStateRef.current;
+      if (regeneratingMissionIdsRef.current.has(targetMissionId) ||
+          !currentState.missions.some((m) => m.id === targetMissionId && m.status !== 'succeeded')) return;
       const freshStatus =
         statusRes.ok && statusRes.type === 'STATUS' ? statusRes.status : statusRef.current;
       statusRef.current = freshStatus;
       setStatus(freshStatus);
 
       if (!freshStatus.consent.granted || !freshStatus.hasApiKey) {
-        setConsentError(null);
-        setConsentModalOpen(true);
+        setConsentAction(() => void handleRegenerateMission(targetMissionId));
         return;
       }
 
-      if (currentRoomIdRef.current !== activeRoomId) return;
-      const currentState = roomStateRef.current;
-      if (!currentState.missions.some((m) => m.id === targetMissionId)) return;
-
-      const seq = generationSeqRef.current;
       regeneratingMissionIdsRef.current.add(targetMissionId);
       setRegeneratingMissionIds((prev) =>
         prev.includes(targetMissionId) ? prev : [...prev, targetMissionId],
@@ -1202,14 +1202,19 @@ export function App({ shadowRoot, currentUrl }: AppProps) {
         excludeMissions,
       });
 
-      regeneratingMissionIdsRef.current.delete(targetMissionId);
-      setRegeneratingMissionIds((prev) => prev.filter((id) => id !== targetMissionId));
-
       if (currentRoomIdRef.current !== activeRoomId || generationSeqRef.current !== seq) {
         return;
       }
+      regeneratingMissionIdsRef.current.delete(targetMissionId);
+      setRegeneratingMissionIds((prev) => prev.filter((id) => id !== targetMissionId));
 
-      if (response.ok && response.type === 'MISSIONS_GENERATED' && response.candidates[0]) {
+      // 동시에 교체한 다른 카드가 요청 후 먼저 같은 설명을 받았을 수 있다.
+      const candidate = response.ok && response.type === 'MISSIONS_GENERATED' ? response.candidates[0] : null;
+      const latestDescriptions = [
+        ...roomStateRef.current.missions.map((m) => m.description),
+        ...achievementsRef.current.filter((a) => a.roomId === activeRoomId).map((a) => a.missionDescription),
+      ];
+      if (candidate && !hasDuplicateDescription(candidate.description, latestDescriptions)) {
         const latestMessages =
           messagesRef.current.length > 0
             ? messagesRef.current
@@ -1231,7 +1236,7 @@ export function App({ shadowRoot, currentUrl }: AppProps) {
         const reduced = applyAction({
           type: 'REPLACE_MISSION',
           targetMissionId,
-          candidate: response.candidates[0],
+          candidate,
           characterName: latestCtx?.characterName || characterName,
           characterAvatarUrl: latestCtx?.characterAvatarUrl,
           boundaryMessageId: lastMsg ? lastMsg.id : null,
@@ -1253,34 +1258,45 @@ export function App({ shadowRoot, currentUrl }: AppProps) {
         return;
       }
 
-      if (!response.ok) {
-        appendDebugLog('gen: 개별 재생성 오류', `${response.error.code} — ${response.error.message}`);
-        // 교체 실패는 안내하되 기존 판정 오류의 재시도 경로를 덮어쓰지 않는다.
-        if (!roomStateRef.current.pendingRetryTarget) {
-          applyAction({ type: 'GENERATION_FAILED', error: response.error });
-        }
-        announce(`미션 재생성 오류: ${response.error.message}`);
-        if (wasEvaluatingTarget && !inFlightEvalKeyRef.current) {
-          const cleared = { ...roomStateRef.current, isEvaluating: false };
-          roomStateRef.current = cleared;
-          setRoomState(cleared);
-        }
-        maybeEvaluateNextTarget(roomStateRef.current, messagesRef.current);
+      const error = response.ok ? {
+        code: 'INVALID_RESPONSE' as const,
+        message: '다른 미션과 중복되거나 응답이 비어 있어요. 다시 시도해 주세요.',
+        retryable: true,
+      } : response.error;
+      appendDebugLog('gen: 개별 재생성 오류', `${error.code} — ${error.message}`);
+      // 교체 실패는 안내하되 기존 판정 오류의 재시도 경로를 덮어쓰지 않는다.
+      if (!roomStateRef.current.pendingRetryTarget) {
+        applyAction({ type: 'GENERATION_FAILED', error: { ...error, retryMissionId: targetMissionId } });
       }
+      announce(`미션 재생성 오류: ${error.message}`);
+      if (wasEvaluatingTarget && !inFlightEvalKeyRef.current) {
+        const cleared = { ...roomStateRef.current, isEvaluating: false };
+        roomStateRef.current = cleared;
+        setRoomState(cleared);
+      }
+      maybeEvaluateNextTarget(roomStateRef.current, messagesRef.current);
     },
-    [announce, appendDebugLog, applyAction, maybeEvaluateNextTarget],
+    [announce, appendDebugLog, applyAction, maybeEvaluateNextTarget, setConsentAction],
   );
 
   const handleRetryEvaluation = useCallback(async () => {
+    const { error, pendingRetryTarget } = roomStateRef.current;
+    if (!pendingRetryTarget && error?.retryMissionId) {
+      await handleRegenerateMission(error.retryMissionId);
+      return;
+    }
+    const seq = generationSeqRef.current;
     const statusRes = await sendRuntimeMessage({ type: 'GET_STATUS' });
+    if (generationSeqRef.current !== seq || roomStateRef.current.error !== error) return;
     const freshStatus =
       statusRes.ok && statusRes.type === 'STATUS' ? statusRes.status : statusRef.current;
     statusRef.current = freshStatus;
     setStatus(freshStatus);
 
     if (!freshStatus.consent.granted || !freshStatus.hasApiKey) {
-      setConsentError(null);
-      setConsentModalOpen(true);
+      setConsentAction(() => {
+        if (roomStateRef.current.error === error) void handleRetryEvaluation();
+      });
       return;
     }
 
@@ -1316,21 +1332,23 @@ export function App({ shadowRoot, currentUrl }: AppProps) {
     const ids = retry?.missionIds;
     const missions = next.activeMissions.filter((m) => !ids || ids.includes(m.id));
     if (missions.length) void runEvaluationForTarget(next.target, missions, currentMessages, next);
-  }, [applyAction, generateMissionsForCurrentRoom, runEvaluationForTarget]);
+  }, [applyAction, generateMissionsForCurrentRoom, handleRegenerateMission, runEvaluationForTarget, setConsentAction]);
 
   const handleStartOrReroll = useCallback(
     async (options?: { forceReroll?: boolean }) => {
       setConsentError(null);
 
       // 외부 요청 전에 최신 동의·API 키 상태를 백그라운드에서 재확인한다.
+      const seq = generationSeqRef.current;
       const statusRes = await sendRuntimeMessage({ type: 'GET_STATUS' });
+      if (generationSeqRef.current !== seq) return;
       const freshStatus =
         statusRes.ok && statusRes.type === 'STATUS' ? statusRes.status : statusRef.current;
       statusRef.current = freshStatus;
       setStatus(freshStatus);
 
       if (!freshStatus.consent.granted || !freshStatus.hasApiKey) {
-        setConsentModalOpen(true);
+        setConsentAction(() => void handleStartOrReroll(options));
         return;
       }
 
@@ -1344,7 +1362,7 @@ export function App({ shadowRoot, currentUrl }: AppProps) {
 
       void generateMissionsForCurrentRoom();
     },
-    [generateMissionsForCurrentRoom],
+    [generateMissionsForCurrentRoom, setConsentAction],
   );
 
   const handleTogglePopover = useCallback(async () => {
@@ -1364,14 +1382,16 @@ export function App({ shadowRoot, currentUrl }: AppProps) {
     }
 
     // 미션이 없는 초기 진입: 동의/API 키를 먼저 확인한다.
+    const seq = generationSeqRef.current;
     const statusRes = await sendRuntimeMessage({ type: 'GET_STATUS' });
+    if (generationSeqRef.current !== seq) return;
     const freshStatus =
       statusRes.ok && statusRes.type === 'STATUS' ? statusRes.status : statusRef.current;
     statusRef.current = freshStatus;
     setStatus(freshStatus);
 
     if (!freshStatus.consent.granted || !freshStatus.hasApiKey) {
-      setConsentModalOpen(true);
+      setConsentAction(() => void handleStartOrReroll());
       return;
     }
 
@@ -1381,12 +1401,15 @@ export function App({ shadowRoot, currentUrl }: AppProps) {
     if (roomStateRef.current.phase === 'idle' && roomStateRef.current.missions.length === 0) {
       void generateMissionsForCurrentRoom();
     }
-  }, [generateMissionsForCurrentRoom, popoverOpen]);
+  }, [generateMissionsForCurrentRoom, handleStartOrReroll, popoverOpen, setConsentAction]);
 
   const handleAcceptConsent = useCallback(async () => {
+    const action = consentActionRef.current;
+    if (!action) return;
     setConsentBusy(true);
     setConsentError(null);
     const res = await sendRuntimeMessage({ type: 'SET_CONSENT', granted: true });
+    if (action !== consentActionRef.current || currentRoomIdRef.current !== roomId) return;
     setConsentBusy(false);
 
     if (!res.ok || res.type !== 'CONSENT_UPDATED') {
@@ -1403,45 +1426,30 @@ export function App({ shadowRoot, currentUrl }: AppProps) {
     statusRef.current = updatedStatus;
     setStatus(updatedStatus);
 
-    if (updatedStatus.hasApiKey) {
-      setConsentModalOpen(false);
-      setActiveTab('missions');
-      setPopoverOpen(true);
-      // 진행 중인 미션이 있으면 새로 생성해 덮어쓰지 않고 기존 미션 판정만 재개한다.
-      if (getActiveMissions(roomStateRef.current).length > 0) {
-        void handleRetryEvaluation();
-      } else {
-        void generateMissionsForCurrentRoom();
-      }
-    }
+    if (updatedStatus.hasApiKey) resumeConsentAction();
     // API 키가 아직 없다면 모달을 유지해 키 입력 안내 단계로 자연스럽게 전환한다.
-  }, [generateMissionsForCurrentRoom, handleRetryEvaluation]);
+  }, [resumeConsentAction, roomId]);
 
   const handleRecheckKey = useCallback(async () => {
+    const action = consentActionRef.current;
+    if (!action) return;
     setConsentBusy(true);
     setConsentError(null);
     const res = await sendRuntimeMessage({ type: 'GET_STATUS' });
+    if (action !== consentActionRef.current || currentRoomIdRef.current !== roomId) return;
     setConsentBusy(false);
 
     if (res.ok && res.type === 'STATUS') {
       statusRef.current = res.status;
       setStatus(res.status);
       if (res.status.consent.granted && res.status.hasApiKey) {
-        setConsentModalOpen(false);
-        setActiveTab('missions');
-        setPopoverOpen(true);
-        // 브라우저 재시작 후 키 복구 시 진행 중인 미션을 유지한 채 판정만 재시도한다.
-        if (getActiveMissions(roomStateRef.current).length > 0) {
-          void handleRetryEvaluation();
-        } else {
-          void generateMissionsForCurrentRoom();
-        }
+        resumeConsentAction();
         return;
       }
     }
 
     setConsentError('아직 API 키가 확인되지 않았어요. 설정 페이지에서 키를 저장한 뒤 다시 눌러 주세요.');
-  }, [generateMissionsForCurrentRoom, handleRetryEvaluation]);
+  }, [resumeConsentAction, roomId]);
 
   const handleOpenSettings = useCallback(() => {
     void sendRuntimeMessage({ type: 'OPEN_OPTIONS_PAGE' });
@@ -1479,15 +1487,16 @@ export function App({ shadowRoot, currentUrl }: AppProps) {
   );
 
   const handleForceReevaluate = useCallback(async () => {
+    const seq = generationSeqRef.current;
     const statusRes = await sendRuntimeMessage({ type: 'GET_STATUS' });
+    if (generationSeqRef.current !== seq) return;
     const freshStatus =
       statusRes.ok && statusRes.type === 'STATUS' ? statusRes.status : statusRef.current;
     statusRef.current = freshStatus;
     setStatus(freshStatus);
 
     if (!freshStatus.consent.granted || !freshStatus.hasApiKey) {
-      setConsentError(null);
-      setConsentModalOpen(true);
+      setConsentAction(() => void handleForceReevaluate());
       return;
     }
 
@@ -1512,7 +1521,7 @@ export function App({ shadowRoot, currentUrl }: AppProps) {
     }
     appendDebugLog('manual: 즉시 재판정', `${next.target.id} v${next.target.version}`);
     void runEvaluationForTarget(next.target, next.activeMissions, currentMessages, { force: true });
-  }, [appendDebugLog, runEvaluationForTarget]);
+  }, [appendDebugLog, runEvaluationForTarget, setConsentAction]);
 
   const handleTabListKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLDivElement>) => {
@@ -1605,6 +1614,12 @@ export function App({ shadowRoot, currentUrl }: AppProps) {
             role="dialog"
             aria-label="미션 패널"
             tabIndex={-1}
+            onKeyDown={(event) => {
+              if (event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing || consentModalOpen) return;
+              event.preventDefault();
+              event.stopPropagation();
+              closePopoverAndRestoreFocus();
+            }}
           >
             <header className="zsm-popover-header">
               <div
@@ -1737,10 +1752,7 @@ export function App({ shadowRoot, currentUrl }: AppProps) {
         errorMessage={consentError}
         shadowRoot={shadowRoot}
         onAcceptConsent={() => void handleAcceptConsent()}
-        onDecline={() => {
-          setConsentModalOpen(false);
-          setConsentError(null);
-        }}
+        onDecline={() => setConsentAction(null)}
         onOpenSettings={handleOpenSettings}
         onRecheckKey={() => void handleRecheckKey()}
       />

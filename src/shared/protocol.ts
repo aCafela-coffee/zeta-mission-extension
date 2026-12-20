@@ -19,6 +19,7 @@ import type {
  */
 export type ExtensionRequest =
   | { type: 'GET_STATUS' }
+  | { type: 'FRAME_READY' }
   | { type: 'SET_CONSENT'; granted: boolean }
   | { type: 'SET_DEBUG_MODE'; enabled: boolean }
   | { type: 'SET_API_KEY'; apiKey: string }
@@ -39,7 +40,6 @@ export type ExtensionRequest =
   | {
       type: 'REQUEST_FRAME_SNAPSHOT';
       roomId: string;
-      reset?: boolean;
     }
   | {
       type: 'GENERATE_MISSIONS';
@@ -76,6 +76,7 @@ export type ExtensionRequest =
     };
 
 export type ExtensionResponse =
+  | { ok: true; type: 'FRAME_ROOM'; roomId: string | null }
   | { ok: true; type: 'STATUS'; status: ExtensionStatusSummary }
   | { ok: true; type: 'CONSENT_UPDATED'; consent: UserConsentState }
   | { ok: true; type: 'DEBUG_MODE_UPDATED'; debugMode: boolean }
@@ -102,7 +103,6 @@ export type TabPushMessage =
   | {
       type: 'PINGPONG_PULL_SNAPSHOT';
       roomId: string;
-      reset?: boolean;
     }
   | {
       type: 'STATUS_CHANGED';

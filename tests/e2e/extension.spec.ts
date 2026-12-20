@@ -2,6 +2,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
+import { STORAGE_KEYS } from '../../src/shared/config';
+import type { RoomMissionState } from '../../src/shared/types';
 import {
   buildGenerateContentResponse,
   DEFAULT_MISSION_SET_A,
@@ -212,6 +214,93 @@ test.describe('Zeta Secret Mission — 3개 동시 진행 미션 E2E', () => {
     await expect(items.locator('.zsm-mission-item-desc')).toHaveText(
       DEFAULT_MISSION_SET_B.map((m) => m.description),
     );
+  });
+
+  test('개별 재생성 429 후 새로고침해도 다시 시도는 해당 카드만 교체한다', async () => {
+    session = await launchExtensionSession();
+    const room = 'room-single-retry';
+    const page = await session.openZetaRoom(room);
+    await grantConsentAndKeyAndStartMissions(session, page);
+    const items = page.getByTestId('zsm-mission-item');
+    const readState = () => session!.serviceWorker.evaluate(async ({ key, room }) => {
+      const data = await chrome.storage.local.get(key);
+      return (data[key] as Record<string, RoomMissionState>)[room]!;
+    }, { key: STORAGE_KEYS.LOCAL_ROOMS, room });
+    await items.nth(0).getByTestId('zsm-hint-btn').click();
+    await session.enqueueMock({ match: 'generate', status: 429, body: { error: { message: 'Resource exhausted' } } });
+    await items.nth(1).getByTestId('zsm-regenerate-btn').click();
+    await expect(page.getByTestId('zsm-retry-btn')).toBeVisible();
+    await expect.poll(async () => (await readState()).error?.code).toBe('RATE_LIMITED');
+    const before = await readState();
+    expect(before.error?.retryMissionId).toBe(before.missions[1]!.id);
+    await page.reload();
+    await page.getByTestId('zsm-entry-btn').click();
+    await expect(items.nth(0).getByTestId('zsm-hint-box')).toBeVisible();
+    const replacement = DEFAULT_MISSION_SET_B[0]!;
+    await session.enqueueMock({ match: 'generate', body: buildGenerateContentResponse([replacement]) });
+    await page.getByTestId('zsm-retry-btn').click();
+    await expect(items.nth(1)).toContainText(replacement.description);
+    await expect(page.getByTestId('zsm-error-banner')).toHaveCount(0);
+    await expect.poll(async () => (await readState()).missions[1]!.id).not.toBe(before.missions[1]!.id);
+    const after = await readState();
+    expect(after.missions[0]).toEqual(before.missions[0]);
+    expect(after.missions[2]).toEqual(before.missions[2]);
+    expect(await session.getMockCallCount('generate')).toBe(3);
+  });
+
+  test('개별 재생성 실패 후 전체 재생성을 선택하면 키 복구 후에도 전체를 교체한다', async () => {
+    session = await launchExtensionSession();
+    const page = await session.openZetaRoom('room-reroll-recovery');
+    await grantConsentAndKeyAndStartMissions(session, page);
+    await session.enqueueMock({ match: 'generate', status: 429, body: { error: { message: 'Resource exhausted' } } });
+    await page.getByTestId('zsm-regenerate-btn').first().click();
+    await expect(page.getByTestId('zsm-retry-btn')).toBeVisible();
+
+    await session.serviceWorker.evaluate((key) => chrome.storage.session.remove(key), STORAGE_KEYS.SESSION_API_KEY);
+    const recheck = page.getByTestId('zsm-recheck-key-btn');
+    await page.getByTestId('zsm-retry-btn').click();
+    await expect(recheck).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(recheck).toHaveCount(0);
+    await page.getByTestId('zsm-reroll-btn').click();
+    await expect(recheck).toBeVisible();
+    expect(await session.getMockCallCount('generate')).toBe(2);
+    await session.configureApiKeyViaOptions(FAKE_API_KEY);
+    await session.enqueueMock({ match: 'generate', body: buildGenerateContentResponse(DEFAULT_MISSION_SET_B) });
+    await recheck.click();
+    await expect(page.getByTestId('zsm-mission-item-desc')).toHaveText(
+      DEFAULT_MISSION_SET_B.map((mission) => mission.description),
+    );
+    await expect(page.getByTestId('zsm-error-banner')).toHaveCount(0);
+    expect(await session.getMockCallCount('generate')).toBe(3);
+  });
+
+  test('두 카드가 같은 후보를 동시에 받으면 늦은 교체를 보류하고 키 복구 후 해당 카드만 재시도한다', async () => {
+    session = await launchExtensionSession();
+    const page = await session.openZetaRoom('room-duplicate-replacement');
+    await grantConsentAndKeyAndStartMissions(session, page);
+    const items = page.getByTestId('zsm-mission-item');
+    const [first, second] = DEFAULT_MISSION_SET_B;
+    const body = buildGenerateContentResponse([first!]);
+    await session.enqueueMocks([{ match: 'generate', body, delayMs: 1200 }, { match: 'generate', body }]);
+    await items.nth(0).getByTestId('zsm-regenerate-btn').click();
+    await expect.poll(() => session!.getMockCallCount('generate')).toBe(2);
+    await items.nth(1).getByTestId('zsm-regenerate-btn').click();
+    await expect(items.nth(1)).toContainText(first!.description);
+    await expect(page.getByTestId('zsm-error-banner')).toContainText('중복');
+    await expect(items.nth(0)).toContainText(DEFAULT_MISSION_SET_A[0]!.description);
+    await session.serviceWorker.evaluate((key) => chrome.storage.session.remove(key), STORAGE_KEYS.SESSION_API_KEY);
+    await page.getByTestId('zsm-retry-btn').click();
+    await expect(page.getByTestId('zsm-recheck-key-btn')).toBeVisible();
+    expect(await session.getMockCallCount('generate')).toBe(3);
+    await session.configureApiKeyViaOptions(FAKE_API_KEY);
+    await session.enqueueMock({ match: 'generate', body: buildGenerateContentResponse([second!]) });
+    await page.getByTestId('zsm-recheck-key-btn').click();
+    await expect(items.locator('.zsm-mission-item-desc')).toHaveText([
+      second!.description, first!.description, DEFAULT_MISSION_SET_A[2]!.description,
+    ]);
+    await expect(page.getByTestId('zsm-error-banner')).toHaveCount(0);
+    expect(await session.getMockCallCount('generate')).toBe(4);
   });
 
   test('3. 팝오버 토글·탭, 개별 힌트, 판정 대기 중 개별 미션 재생성(늦은 성공 무시) 및 전체 재생성', async () => {
@@ -915,6 +1004,7 @@ test.describe('Zeta Secret Mission — 3개 동시 진행 미션 E2E', () => {
     await grantConsentAndKeyAndStartMissions(session, page);
     await page.getByTestId('zsm-mission-item').nth(0).getByTestId('zsm-hint-btn').click();
     await assertNoLayoutOverlap(page.getByTestId('zsm-popover'), 1440);
+    await expect(page.getByTestId('zsm-hint-box')).toBeFocused();
 
     // 팝오버 Escape 닫기 -> 닫힘 및 진입 버튼으로 포커스 복귀
     await page.keyboard.press('Escape');
@@ -929,6 +1019,20 @@ test.describe('Zeta Secret Mission — 3개 동시 진행 미션 E2E', () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.waitForTimeout(250);
     await assertNoLayoutOverlap(page.getByTestId('zsm-popover'), 390);
+
+    // 제타 입력창의 Escape는 확장이 소비하거나 진입 버튼으로 포커스를 옮기지 않는다.
+    const chatInput = page.locator('textarea[placeholder="내용 입력하기"]');
+    await chatInput.evaluate((el) => {
+      el.addEventListener('keydown', (event) => {
+        if ((event as KeyboardEvent).key === 'Escape' && !event.defaultPrevented) {
+          el.setAttribute('data-escape-received', 'true');
+        }
+      }, { once: true });
+    });
+    await chatInput.press('Escape');
+    await expect(chatInput).toHaveAttribute('data-escape-received', 'true');
+    await expect(chatInput).toBeFocused();
+    await expect(page.getByTestId('zsm-popover')).toBeVisible();
 
     // 좁은 창(390x844) 팝오버 닫기 -> 단일 진입 버튼 비겹침·컴팩트 너비 검증
     await page.getByTestId('zsm-popover-close').click();

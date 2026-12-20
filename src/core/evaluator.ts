@@ -36,6 +36,11 @@ function normalizeForDuplicateCheck(text: string): string {
   return text.trim().replace(/\s+/g, ' ').toLowerCase();
 }
 
+export function hasDuplicateDescription(description: string, existing: readonly string[]): boolean {
+  const key = normalizeForDuplicateCheck(description);
+  return existing.some((item) => normalizeForDuplicateCheck(item) === key);
+}
+
 /**
  * 후보에 id가 없을 때 설명 기반으로 결정적 식별자를 만든다.
  */
@@ -88,6 +93,7 @@ function parseCriteriaList(
 export function validateMissionCandidates(
   raw: unknown,
   expectedCount: number = GEMINI_CONFIG.MISSION_CANDIDATE_COUNT,
+  excludedDescriptions: readonly string[] = [],
 ): { ok: true; candidates: MissionCandidate[] } | { ok: false; reason: string } {
   let rawList: unknown;
   if (Array.isArray(raw)) {
@@ -106,7 +112,7 @@ export function validateMissionCandidates(
   }
 
   const candidates: MissionCandidate[] = [];
-  const seenDescriptions = new Set<string>();
+  const seenDescriptions = new Set(excludedDescriptions.map(normalizeForDuplicateCheck));
   const seenIds = new Set<string>();
 
   for (let index = 0; index < rawList.length; index += 1) {
@@ -293,6 +299,10 @@ export function buildDecisionRequest(params: {
   };
 }
 
+function isProbability(value: unknown): value is number {
+  return typeof value === 'number' && value >= 0 && value <= 1;
+}
+
 /**
  * Decisions API noul 확률값을 임계값 기준으로 참/거짓/불확실로 분류한다.
  */
@@ -300,7 +310,7 @@ export function classifyProbability(
   probability: number,
   thresholds: { TRUE_MIN: number; FALSE_MAX: number } = DECISION_THRESHOLDS,
 ): 'true' | 'false' | 'uncertain' {
-  if (!Number.isFinite(probability)) {
+  if (!isProbability(probability)) {
     return 'uncertain';
   }
   if (probability >= thresholds.TRUE_MIN) {
@@ -322,9 +332,10 @@ function scoreCriterionEntries(params: {
 
   const scores: CriterionScore[] = entries.map(([key, meta]) => {
     const rawProb = answers[key]?.noul;
-    // 응답 누락이나 NaN은 보수적으로 불확실(0.5) 처리해 오탐 성공을 막는다.
-    const probability = typeof rawProb === 'number' && Number.isFinite(rawProb) ? rawProb : 0.5;
-    const polarity = classifyProbability(probability, thresholds);
+    // 누락되거나 범위를 벗어난 점수는 임계값과 관계없이 불확실로 처리한다.
+    const valid = isProbability(rawProb);
+    const probability = valid ? rawProb : 0.5;
+    const polarity = valid ? classifyProbability(rawProb, thresholds) : 'uncertain';
     return {
       key,
       group: meta.group,

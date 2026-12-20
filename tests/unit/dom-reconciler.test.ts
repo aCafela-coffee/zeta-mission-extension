@@ -1338,6 +1338,13 @@ describe('createZetaDomObserver quiescence & lifecycle', () => {
           : [],
       childNodes: [],
     };
+    const previousSignal = { closest: () => ({}) };
+    const activeSignal = { closest: () => activeSlideEl };
+    const commonSignal = { closest: () => null };
+    const signals = new Map<string, unknown[]>([
+      [ZETA_SELECTORS.STREAMING_ATTR, [previousSignal]],
+      [ZETA_SELECTORS.STREAMING_LOADER, [previousSignal]],
+    ]);
     const swiperCharReply = {
       nodeType: 1,
       tagName: 'DIV',
@@ -1349,7 +1356,7 @@ describe('createZetaDomObserver quiescence & lifecycle', () => {
       contains: () => false,
       querySelector: (sel: string) => {
         if (sel.includes('.swiper-slide-active')) return activeSlideEl;
-        return null;
+        return signals.get(sel)?.[0] ?? null;
       },
       // 전체 요소에서 querySelectorAll을 잘못 호출하면 비활성 슬라이드 본문이 섞인다.
       querySelectorAll: (sel: string) =>
@@ -1358,7 +1365,7 @@ describe('createZetaDomObserver quiescence & lifecycle', () => {
               makeTextNode('의자를 빼주는 그 작은 배려에 유나가 살짝 미소 지었다. "고마워요."'),
               makeTextNode('비활성 슬라이드의 다른 재생성 답변'),
             ]
-          : [],
+          : signals.get(sel) ?? [],
       childNodes: [],
     };
 
@@ -1420,6 +1427,21 @@ describe('createZetaDomObserver quiescence & lifecycle', () => {
     expect(msgs[2]?.role).toBe('character');
     expect(msgs[2]?.text).toBe('의자를 빼주는 그 작은 배려에 유나가 살짝 미소 지었다. "고마워요."');
     expect(msgs[2]?.text).not.toContain('비활성 슬라이드');
+    expect(msgs[2]?.isFinalized).toBe(true);
+    expect(observer.getSnapshot().isStreaming).toBe(false);
+
+    // 비활성 슬라이드 신호가 먼저 있어도 뒤의 활성 신호와 공통 로더는 유효하다.
+    signals.set(ZETA_SELECTORS.STREAMING_ATTR, [previousSignal, activeSignal]);
+    observer.reset();
+    expect(observer.getSnapshot().messages[2]?.isFinalized).toBe(false);
+    signals.set(ZETA_SELECTORS.STREAMING_ATTR, [previousSignal]);
+    signals.set(ZETA_SELECTORS.STREAMING_LOADER, [previousSignal, commonSignal]);
+    observer.reset();
+    expect(observer.getSnapshot().isStreaming).toBe(true);
+
+    signals.set(ZETA_SELECTORS.STREAMING_LOADER, [previousSignal]);
+    vi.advanceTimersByTime(350);
+    expect(observer.getSnapshot().messages[2]?.isFinalized).toBe(true);
 
     observer.stop();
   });

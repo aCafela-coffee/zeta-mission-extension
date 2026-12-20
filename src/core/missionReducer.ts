@@ -38,7 +38,7 @@ export type MissionAction =
       boundaryIndex: number;
       now?: number;
     }
-  | { type: 'GENERATION_FAILED'; error: AppError; now?: number }
+  | { type: 'GENERATION_FAILED'; error: NonNullable<RoomMissionState['error']>; now?: number }
   | { type: 'TOGGLE_COLLAPSE' }
   | { type: 'SET_COLLAPSED'; collapsed: boolean }
   | { type: 'REVEAL_HINT'; missionId: string }
@@ -288,6 +288,8 @@ export function missionReducer(
         .map((m) => m.id);
       const pendingRetryTarget = retry && remainingIds.length
         ? { ...retry, missionIds: remainingIds } : null;
+      const otherCardFailed = state.error?.retryMissionId &&
+        state.error.retryMissionId !== action.targetMissionId;
       const nextCelebrating =
         state.celebrating?.missionId === action.targetMissionId ? null : state.celebrating;
 
@@ -298,7 +300,7 @@ export function missionReducer(
           missions: updatedMissions,
           celebrating: nextCelebrating,
           pendingRetryTarget,
-          error: pendingRetryTarget ? state.error : null,
+          error: pendingRetryTarget || otherCardFailed ? state.error : null,
           updatedAt: now,
         },
       };
@@ -313,7 +315,7 @@ export function missionReducer(
         state: {
           ...state,
           isEvaluating: true,
-          error: null,
+          error: state.error?.retryMissionId ? state.error : null,
           pendingRetryTarget: null,
           updatedAt: now,
         },
@@ -457,7 +459,9 @@ export function missionReducer(
           lastEvaluatedMessageId: result.messageId,
           lastEvaluatedMessageVersion: result.messageVersion,
           pendingRetryTarget: null,
-          error: null,
+          // 교체 실패 후 대화를 이어가도 해당 카드가 달성되기 전까지 재시도할 수 있다.
+          error: updatedMissions.some((m) => m.id === state.error?.retryMissionId && m.status !== 'succeeded')
+            ? state.error : null,
           celebrating: firstNewCelebration ?? state.celebrating,
           updatedAt: now,
         },
@@ -904,7 +908,7 @@ export function missionReducer(
             lastEvaluatedMessageId: nextLastEvaluatedId,
             lastEvaluatedMessageVersion: nextLastEvaluatedVersion,
             pendingRetryTarget: preserveRetry ? state.pendingRetryTarget : null,
-            error: preserveRetry ? state.error : null,
+            error: preserveRetry || state.error?.retryMissionId ? state.error : null,
             celebrating: nextCelebrating,
             updatedAt: now,
           },

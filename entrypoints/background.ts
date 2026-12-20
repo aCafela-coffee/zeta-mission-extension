@@ -18,19 +18,9 @@ import {
 import { hashText } from '../src/dom/timelineReconciler';
 import { parseZetaRoomId } from '../src/dom/zetaAdapter';
 import type { ExtensionRequest, ExtensionResponse, TabPushMessage } from '../src/shared/protocol';
-import type { ChatObservationSnapshot } from '../src/shared/types';
 
 /** 동일 대상(방·미션·메시지·버전·문맥 해시)에 대한 동시 판정 요청 중복 방지 맵 */
 const inFlightEvaluations = new Map<string, Promise<ExtensionResponse>>();
-
-/**
- * 하위 iframe(frame.pingpong.ai)이 최상위 프레임 준비 전에 먼저 보낸 스냅샷을
- * 탭 단위로 임시 캐싱해, top-frame 초기화·복귀 시 즉시 재전달할 수 있게 한다.
- */
-const tabFrameSnapshotCache = new Map<
-  number,
-  { roomId: string; snapshot: ChatObservationSnapshot }
->();
 
 function isExtensionRequest(value: unknown): value is ExtensionRequest {
   return Boolean(
@@ -338,66 +328,37 @@ async function handleRequest(
       return pending;
     }
 
+    case 'FRAME_READY': {
+      // 방 ID가 없는 iframe URL 대신 문서가 생성된 시점의 탭 URL로 한 번만 연결한다.
+      const roomId = sender.frameId ? parseZetaRoomId(sender.tab?.url ?? '') : null;
+      return { ok: true, type: 'FRAME_ROOM', roomId };
+    }
+
     case 'FRAME_OBSERVATION': {
-      // 하위 iframe(frame.pingpong.ai)의 관찰 스냅샷에 최상위 탭 URL 기준 roomId를 각인하고
-      // 캐시에 저장한 뒤 최상위 프레임(frameId: 0)으로 중계한다.
-      if (sender.tab?.id != null && sender.frameId !== 0) {
-        const tabRoomId = parseZetaRoomId(sender.tab.url ?? '');
-        if (!tabRoomId) {
-          return { ok: true, type: 'ACK' };
-        }
-
-        const stampedSnapshot: ChatObservationSnapshot = {
-          ...request.snapshot,
-          roomId: tabRoomId,
-        };
-        tabFrameSnapshotCache.set(sender.tab.id, {
-          roomId: tabRoomId,
-          snapshot: stampedSnapshot,
-        });
-
+      const tabId = sender.tab?.id;
+      const roomId = parseZetaRoomId(sender.tab?.url ?? '');
+      // SPA 전환 뒤에도 이전 문서가 살아 있을 수 있어 현재 방으로 덮어쓰지 않는다.
+      if (tabId != null && sender.frameId && roomId && request.snapshot.roomId === roomId) {
         const relayMessage: TabPushMessage = {
           type: 'RELAY_FRAME_OBSERVATION',
-          snapshot: stampedSnapshot,
+          snapshot: request.snapshot,
         };
-        void chrome.tabs
-          .sendMessage(sender.tab.id, relayMessage, { frameId: 0 })
-          .catch(() => {
-            // 수신 측 top-frame 콘텐츠 스크립트가 아직 준비되지 않았을 때의 오류는 무시한다.
-          });
+        void chrome.tabs.sendMessage(tabId, relayMessage, { frameId: 0 }).catch(() => {
+          // 최상위 프레임이 준비되면 REQUEST_FRAME_SNAPSHOT으로 다시 요청한다.
+        });
       }
       return { ok: true, type: 'ACK' };
     }
 
     case 'REQUEST_FRAME_SNAPSHOT': {
-      if (sender.tab?.id != null) {
-        const tabId = sender.tab.id;
-        const cached = tabFrameSnapshotCache.get(tabId);
-
-        if (request.reset && cached && cached.roomId !== request.roomId) {
-          tabFrameSnapshotCache.delete(tabId);
-        }
-
-        if (!request.reset && cached && cached.roomId === request.roomId) {
-          const relayMessage: TabPushMessage = {
-            type: 'RELAY_FRAME_OBSERVATION',
-            snapshot: cached.snapshot,
-          };
-          void chrome.tabs
-            .sendMessage(tabId, relayMessage, { frameId: 0 })
-            .catch(() => {
-              // 수신 측 top-frame 오류는 무시한다.
-            });
-        }
-
-        // frameId를 지정하지 않고 탭 전체로 전송해 하위 pingpong iframe이 즉시 최신 스냅샷을 푸시하도록 요청한다.
+      const tabId = sender.tab?.id;
+      if (tabId != null && sender.frameId === 0 && request.roomId === parseZetaRoomId(sender.tab?.url ?? '')) {
         const pullMessage: TabPushMessage = {
           type: 'PINGPONG_PULL_SNAPSHOT',
           roomId: request.roomId,
-          reset: request.reset,
         };
         void chrome.tabs.sendMessage(tabId, pullMessage).catch(() => {
-          // 하위 iframe이 없는 페이지(직접 렌더링 페이지 등)에서의 오류는 무시한다.
+          // 직접 렌더링되는 방에는 관찰할 iframe이 없다.
         });
       }
       return { ok: true, type: 'ACK' };
@@ -406,10 +367,6 @@ async function handleRequest(
 }
 
 export default defineBackground(() => {
-  chrome.tabs.onRemoved.addListener((tabId) => {
-    tabFrameSnapshotCache.delete(tabId);
-  });
-
   chrome.runtime.onMessage.addListener((message: unknown, sender, sendResponse) => {
     if (!isExtensionRequest(message)) {
       return false;

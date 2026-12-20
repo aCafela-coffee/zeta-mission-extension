@@ -235,8 +235,8 @@ export interface RoomMissionState {
     messageId: string;
     messageVersion: number;
   } | null;
-  /** 현재 표시할 오류 상태 */
-  error: AppError | null;
+  /** 카드 교체 오류는 새로고침 후에도 해당 카드만 재시도할 수 있도록 대상을 함께 저장한다. */
+  error: (AppError & { retryMissionId?: string }) | null;
   /** 최근 달성 축하 배너에 표시할 미션 정보 (닫기 시 null, 남은 미션은 계속 진행) */
   celebrating: {
     achievementId: string;

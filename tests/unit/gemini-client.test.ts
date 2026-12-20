@@ -345,6 +345,26 @@ describe('geminiClient.generateMissions', () => {
     }
   });
 
+  it.each([
+    { count: 1, excludeMissions: ['기존 미션', '도전 A'], completedMissions: [] },
+    { count: 3, excludeMissions: undefined, completedMissions: ['도전 A'] },
+  ])('rejects excluded or completed descriptions when generating $count mission(s)', async (options) => {
+    const missions = VALID_THREE_MISSIONS.missions.slice(0, options.count);
+    missions[options.count - 1] = { ...missions[options.count - 1]!, description: '  도전  a ' };
+    const res = await generateMissions({
+      apiKey: TEST_API_KEY,
+      characterName: '서하',
+      recentMessages: [],
+      ...options,
+      fetchImpl: async () => makeJsonResponse({
+        candidates: [{ content: { parts: [{ text: JSON.stringify({ missions }) }] } }],
+      }),
+      apiBaseUrl: TEST_BASE_URL,
+    });
+
+    expect(res).toMatchObject({ ok: false, error: { code: 'INVALID_RESPONSE', retryable: true } });
+  });
+
   it('maps 400 API_KEY_INVALID and 401 to INVALID_KEY without leaking API key', async () => {
     const fetchMock = vi
       .fn<typeof fetch>()

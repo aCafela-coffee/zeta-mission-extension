@@ -79,6 +79,7 @@ export function ActiveMissionCard({
   onOpenSettings,
 }: ActiveMissionCardProps) {
   const missions = roomState.missions;
+  const focusHintId = React.useRef<string | null>(null);
 
   const isGenerating = roomState.phase === 'generating';
   const isInitialLoading = isGenerating && missions.length === 0;
@@ -256,6 +257,14 @@ export function ActiveMissionCard({
                   data-testid="zsm-hint-box"
                   role="note"
                   aria-label={`미션 ${index + 1} 힌트`}
+                  tabIndex={-1}
+                  ref={(element) => {
+                    // 사라지는 힌트 버튼의 포커스만 옮기고, 방 복원 시에는 포커스를 빼앗지 않는다.
+                    if (element && focusHintId.current === mission.id) {
+                      focusHintId.current = null;
+                      element.focus({ preventScroll: true });
+                    }
+                  }}
                 >
                   <span className="zsm-hint-label">힌트</span>
                   <span>{mission.hint}</span>
@@ -304,7 +313,10 @@ export function ActiveMissionCard({
                         className="zsm-btn zsm-btn-secondary zsm-btn-xs"
                         data-testid="zsm-hint-btn"
                         disabled={isRegeneratingThis}
-                        onClick={() => onRevealHint(mission.id)}
+                        onClick={() => {
+                          focusHintId.current = mission.id;
+                          onRevealHint(mission.id);
+                        }}
                       >
                         힌트 보기
                       </button>

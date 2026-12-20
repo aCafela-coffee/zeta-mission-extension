@@ -265,6 +265,10 @@ describe('buildDecisionRequest & evaluateDecisionScores (single mission)', () =>
   });
 
   it('classifies probabilities using thresholds and treats NaN/non-finite as uncertain', () => {
+    expect(classifyProbability(0)).toBe('false');
+    expect(classifyProbability(1)).toBe('true');
+    expect(classifyProbability(-0.1)).toBe('uncertain');
+    expect(classifyProbability(1.2)).toBe('uncertain');
     expect(classifyProbability(0.9)).toBe('true');
     expect(classifyProbability(0.98)).toBe('true');
     expect(classifyProbability(0.1)).toBe('false');
@@ -281,6 +285,33 @@ describe('buildDecisionRequest & evaluateDecisionScores (single mission)', () =>
     failure_0: { group: 'failure', criterion: '사용자가 약속을 먼저 제안했다.' },
     invalid_0: { group: 'invalid', criterion: '사용자가 대리 서술이나 직접 지시를 했다.' },
   };
+
+  it.each([
+    { key: 'success_0', noul: 1.2 },
+    { key: 'failure_0', noul: 1.2 },
+    { key: 'failure_0', noul: -0.1 },
+    { key: 'invalid_0', noul: 1.2 },
+    { key: 'invalid_0', noul: -0.1 },
+  ])('treats $key with out-of-range noul $noul as uncertain', ({ key, noul }) => {
+    const result = evaluateDecisionScores({
+      roomId: 'room-1',
+      missionId: 'm-1',
+      messageId: 'c1',
+      messageVersion: 1,
+      answers: {
+        success_0: { noul: 1 },
+        failure_0: { noul: 0 },
+        invalid_0: { noul: 0 },
+        [key]: { noul },
+      },
+      questionMeta: sampleMeta,
+      hasCompletePostBoundaryContext: true,
+    });
+    expect(result.verdict).toBe('in_progress');
+    expect(result.scores.find((score) => score.key === key)).toMatchObject({
+      probability: 0.5, polarity: 'uncertain',
+    });
+  });
 
   it('returns success only when all success are true, all failure/invalid are false, and context is complete', () => {
     const res = evaluateDecisionScores({

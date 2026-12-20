@@ -629,16 +629,21 @@ function extractSpeakerName(el: Element, role: MessageRole): string | undefined 
   return undefined;
 }
 
-function hasElementStreamingUi(el: Element, doc: Document): boolean {
+function hasElementStreamingUi(el: Element, activeSlide: Element | null, doc: Document): boolean {
   if (el.getAttribute?.('data-streaming') === 'true') {
     return true;
   }
-  if (el.querySelector?.(ZETA_SELECTORS.STREAMING_ATTR)) {
-    return true;
+  // 이전 변형에 남은 신호만 제외하고 슬라이드 밖 공통 로더는 계속 관찰한다.
+  const isRelevant = (node: Element) => {
+    if (!activeSlide) return true;
+    const slide = node.closest(ZETA_SELECTORS.SWIPER_SLIDE);
+    return !slide || slide === activeSlide;
+  };
+  for (const signal of el.querySelectorAll(ZETA_SELECTORS.STREAMING_ATTR)) {
+    if (isRelevant(signal)) return true;
   }
-  const loader = el.querySelector?.(ZETA_SELECTORS.STREAMING_LOADER);
-  if (loader && isElementVisible(loader, doc)) {
-    return true;
+  for (const loader of el.querySelectorAll(ZETA_SELECTORS.STREAMING_LOADER)) {
+    if (isRelevant(loader) && isElementVisible(loader, doc)) return true;
   }
   return false;
 }
@@ -704,9 +709,7 @@ function extractVisibleMessages(doc: Document): ExtractedDomMessage[] {
         ? readImageSrc(scopeEl.querySelector?.(ZETA_SELECTORS.CHARACTER_AVATAR))
         : undefined;
     const variantLabel = extractVariantLabel(scopeEl) ?? extractVariantLabel(el);
-    const hasElementStreamingSignal =
-      hasElementStreamingUi(scopeEl, doc) ||
-      (scopeEl !== el && hasElementStreamingUi(el, doc));
+    const hasElementStreamingSignal = hasElementStreamingUi(el, activeSlide, doc);
 
     results.push({
       id,

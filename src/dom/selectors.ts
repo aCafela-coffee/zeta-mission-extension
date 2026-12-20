@@ -17,6 +17,7 @@ export const ZETA_SELECTORS = {
   INTRO_ITEM: '[data-key="intro-carousel"], [data-testid="intro-carousel"], [data-zsm-intro]',
   MESSAGE_ITEMS:
     '[data-key^="message-"], [data-key^="local-reply-"], [data-key^="local-"], [data-index][data-key], [data-message-id], [data-zsm-message]',
+  SWIPER_SLIDE: '.swiper-slide',
   ACTIVE_SWIPER_SLIDE: '.swiper-slide-active',
   INNER_MESSAGE_ID: '[id^="message-"]',
   MESSAGE_TEXT:
