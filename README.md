@@ -43,7 +43,7 @@ pnpm dev
 
 ## 테스트 및 보안 검사
 
-API 키 없이도 타입 검사, 단위 테스트, 번들 보안 검사, 모의 페이지 기반 Playwright Chromium E2E 테스트를 모두 실행할 수 있습니다. E2E 테스트는 실제 확장 로드를 위해 화면을 표시하는 headed Chromium으로 실행되며, 처음 실행할 때는 `pnpm exec playwright install chromium`이 필요합니다.
+API 키 없이도 타입 검사, 단위 테스트, 번들 보안 검사, 모의 페이지 기반 E2E 테스트를 실행할 수 있습니다. 처음에는 `pnpm exec playwright install chromium`으로 Chromium을 설치하세요. 모의 E2E와 UI 캡처는 로컬과 CI 모두 창을 띄우지 않고 빌드된 확장을 로드합니다.
 
 ```bash
 # 타입 검사
@@ -60,6 +60,10 @@ pnpm test:e2e
 ```
 
 E2E는 `.output/chrome-mv3`를 직접 로드합니다. 코드를 수정한 뒤에는 `pnpm check:leak` 또는 `pnpm build`로 운영 빌드를 갱신하세요. `pnpm build:test`는 별도 디렉터리에 빌드합니다.
+
+디버깅이나 최종 육안 확인을 위해 창을 열려면 `pnpm test:e2e:headed`를 실행하세요. 기본 모드에서도 페이지 내부의 키보드 이동과 포커스 복귀를 검사합니다. 운영체제 창 간 포커스 전환은 직접 확인해야 합니다.
+
+모의 UI 화면은 `node scripts/capture-ui-screenshots.mjs`로 캡처합니다. 이 명령은 `.playwright/screenshots/`의 기존 PNG를 교체합니다. 창을 보면서 캡처하려면 `--headed`를 붙이세요. 실제 제타 확인용 `scripts/verify-live-zeta-readonly.mjs`는 로그인과 수동 확인을 위해 창을 엽니다.
 
 ### 실 API 검증 (선택)
 

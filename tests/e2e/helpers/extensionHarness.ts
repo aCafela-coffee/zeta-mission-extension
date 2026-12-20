@@ -585,11 +585,9 @@ export async function launchExtensionSession(
 
   const userDataDir =
     options.userDataDir ?? fs.mkdtempSync(path.join(os.tmpdir(), 'zsm-e2e-profile-'));
-  const headless = process.env.CI === '1' || process.env.ZSM_HEADLESS === '1';
 
   const context = await chromium.launchPersistentContext(userDataDir, {
     channel: 'chromium',
-    headless,
     viewport: options.viewport ?? { width: 1440, height: 900 },
     args: [
       `--disable-extensions-except=${EXTENSION_PATH}`,

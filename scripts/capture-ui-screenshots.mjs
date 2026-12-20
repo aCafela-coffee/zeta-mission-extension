@@ -171,7 +171,7 @@ async function main() {
 
   const syntheticHtml = fs.readFileSync(FIXTURE_PATH, 'utf8');
   const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'zsm-visual-profile-'));
-  const headless = process.env.CI === '1' || process.env.ZSM_HEADLESS === '1';
+  const headless = !process.argv.includes('--headed');
 
   let context;
   try {

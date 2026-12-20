@@ -13,6 +13,7 @@
     "typecheck": "tsc --noEmit",
     "test:unit": "vitest run",
     "test:e2e": "playwright test",
+    "test:e2e:headed": "playwright test --headed",
     "test:live-api": "node scripts/live-gemini-eval.mjs",
     "check:leak": "node scripts/check-bundle-leak.mjs"
   },
